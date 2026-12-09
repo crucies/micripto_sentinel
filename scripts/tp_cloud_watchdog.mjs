@@ -213,10 +213,32 @@ async function main() {
   const hits = detectTriggeredOrders(orders, tickerMap, candleExtremesMap);
   console.log(`Checked ${orders.length} orders across ${uniqueSymbols.length} symbols. Hits: ${hits.length}`);
 
-  if (hits.length === 0) return;
-
   const saJsonRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   const fcmToken = process.env.SENTINEL_FCM_TOKEN || '';
+  const isTestMode = String(process.env.TEST_FCM || '').toLowerCase() === 'true';
+
+  if (isTestMode) {
+    if (!saJsonRaw) {
+      throw new Error('TEST_FCM=true pero el secreto FIREBASE_SERVICE_ACCOUNT_JSON está vacío o no existe.');
+    }
+    const serviceAccount = JSON.parse(saJsonRaw);
+    const testPayload = {
+      event_type: 'TP_HIT',
+      symbol: 'PRUEBA NUBE FCM',
+      price: '$97.9100',
+      amount: '15 TPs vigilados 24/7 desde GitHub Actions',
+      target_price: '$97.9100',
+      projected_profit: 'LLAVE SECRETA FCM VERIFICADA',
+      total_profit: 'ENLACE 100% OPERATIVO',
+      liquid_cash: `$${liquidCashUsdt.toFixed(2)} USDT`,
+    };
+    console.log('Sending TEST FCM push...');
+    const resp = await sendFcmPush(serviceAccount, testPayload, fcmToken);
+    console.log('TEST FCM Push SUCCESS:', resp);
+    return;
+  }
+
+  if (hits.length === 0) return;
 
   for (const hit of hits) {
     const payload = buildFcmDataPayload(hit, liquidCashUsdt);

@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
+    inputs:
+      test_fcm:
+        description: 'Enviar alerta push FCM de prueba al teléfono (true/false)'
+        required: false
+        default: 'false'
+        type: boolean
 
 permissions:
   contents: read
@@ -25,4 +31,5 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           SENTINEL_FCM_TOKEN: ${{ secrets.SENTINEL_FCM_TOKEN }}
+          TEST_FCM: ${{ inputs.test_fcm || 'false' }}
         run: node scripts/tp_cloud_watchdog.mjs
