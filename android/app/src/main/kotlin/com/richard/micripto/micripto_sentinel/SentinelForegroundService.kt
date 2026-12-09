@@ -214,7 +214,7 @@ class SentinelForegroundService : Service() {
                         action = action,
                         timestamp = timestamp,
                         liquidCash = liquidCash,
-                        appVersion = "V 0.2.20"
+                        appVersion = "V 0.2.21"
                     )
                 }
             }
@@ -224,95 +224,11 @@ class SentinelForegroundService : Service() {
     }
 
     private fun checkOrders() {
-        val settingsPrefs = getSharedPreferences("sentinel_settings", Context.MODE_PRIVATE)
-        val soundMode = settingsPrefs.getString("sound_mode", "ALWAYS") ?: "ALWAYS"
-        if (soundMode == "TOTAL_SILENCE") {
-            return
-        }
-
-        val prefs = getSharedPreferences("sentinel_orders_prefs", Context.MODE_PRIVATE)
-        val ordersJson = prefs.getString("cached_orders_json", null) ?: return
-        if (ordersJson.isEmpty()) return
-
-        val jsonArray = JSONArray(ordersJson)
-        if (jsonArray.length() == 0) return
-
-        var resp: String? = null
-        try {
-            val url = URL("https://api.binance.com/api/v3/ticker/price")
-            val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 5000
-            conn.readTimeout = 5000
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 MiCriptoSentinel/2.13")
-            if (conn.responseCode == 200) {
-                resp = conn.inputStream.bufferedReader().readText()
-            }
-        } catch (_: Exception) {
-            return
-        }
-
-        if (resp == null) return
-
-        val priceArray = JSONArray(resp)
-        val priceMap = mutableMapOf<String, Double>()
-        for (i in 0 until priceArray.length()) {
-            val obj = priceArray.getJSONObject(i)
-            priceMap[obj.getString("symbol")] = obj.getDouble("price")
-        }
-
-        for (i in 0 until jsonArray.length()) {
-            val order = jsonArray.getJSONObject(i)
-            val sym = order.getString("symbol")
-            val target = order.getDouble("targetPrice")
-            val side = order.optString("side", "SELL").uppercase(Locale.US)
-            val isBuy = side.contains("BUY")
-            val curPrice = priceMap[sym] ?: continue
-            val triggeredKey = "triggered_" + order.optString("id", sym)
-            val alreadyTriggered = prefs.getBoolean(triggeredKey, false)
-
-            val isHit = if (isBuy) {
-                curPrice > 0.0 && curPrice <= target
-            } else {
-                curPrice > 0.0 && curPrice >= target
-            }
-
-            if (!isHit && alreadyTriggered) {
-                val safeDistance = if (isBuy) curPrice > target * 1.015 else curPrice < target * 0.985
-                if (safeDistance) {
-                    prefs.edit().putBoolean(triggeredKey, false).apply()
-                }
-            }
-
-            if (isHit && !alreadyTriggered) {
-                prefs.edit().putBoolean(triggeredKey, true).apply()
-                val dispSym = order.optString("displaySymbol", sym)
-                val tp1 = target * 1.030
-                val tp2 = target * 1.055
-                val sl = target * 0.972
-
-                FileLogger.logInfo(this, if (isBuy) "⚡ [Foreground] ¡COMPRA LIMIT EJECUTADA EN BINANCE! $dispSym tocó $$curPrice" else "🎯 [Foreground] ¡TAKE PROFIT COBRADO EN BINANCE! $dispSym tocó $$curPrice")
-
-                SentinelAlarmReceiver.fireImmediateAlarm(
-                    context = this,
-                    symbol = dispSym,
-                    eventType = if (isBuy) "BUY_FILLED" else "TP_HIT",
-                    price = String.format(Locale.US, "$%.4f", curPrice),
-                    amount = if (isBuy) String.format(Locale.US, "SUELO COMPRADO: $%.4f", target) else "${order.optDouble("amountCoins")} (${order.optDouble("expectedReturnUsdt")} USDT)",
-                    targetPrice = String.format(Locale.US, "$%.4f", if (isBuy) tp1 else target),
-                    projectedProfit = if (isBuy) String.format(Locale.US, "TP1: $%.4f | TP2: $%.4f", tp1, tp2) else "+$${order.optDouble("projectedProfitUsdt")} USDT",
-                    totalProfit = "+$31.91 USDT",
-                    liquidCash = "$78.45 USDT",
-                    tp1Price = String.format(Locale.US, "$%.4f", tp1),
-                    tp2Price = String.format(Locale.US, "$%.4f", tp2),
-                    slPrice = String.format(Locale.US, "$%.4f", sl),
-                    limitBuyPrice = String.format(Locale.US, "$%.4f", target),
-                    buyPrice = String.format(Locale.US, "$%.4f", order.optDouble("entryPrice", target)),
-                    buyDate = order.optString("datePlaced", ""),
-                    totalCoins = String.format(Locale.US, "%.4f", order.optDouble("amountCoins", 100.0))
-                )
-                break
-            }
-        }
+        OrderHitDetector.checkOrders(
+            context = this,
+            source = "Foreground",
+            includeCandleCatchup = true
+        )
     }
 
     private fun checkRadarSPlus() {
@@ -467,16 +383,23 @@ class SentinelForegroundService : Service() {
                         targetPrice = String.format(Locale.US, "$%.4f", floorPrice),
                         projectedProfit = String.format(Locale.US, "TP1: $%.4f | TP2: $%.4f", tp1, tp2),
                         totalProfit = "92.3% WIN RATE (S+)",
-                        liquidCash = "$78.45 USDT",
+                        liquidCash = OrderHitDetector.getFormattedLiquidCash(this),
                         tp1Price = String.format(Locale.US, "$%.4f", tp1),
                         tp2Price = String.format(Locale.US, "$%.4f", tp2),
                         slPrice = String.format(Locale.US, "$%.4f", slTrig),
-                        limitBuyPrice = String.format(Locale.US, "$%.4f", floorPrice)
+                        limitBuyPrice = String.format(Locale.US, "$%.4f", floorPrice),
+                        appVersion = "V 0.2.21"
                     )
                     break
                 }
             } catch (_: Exception) {}
         }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        FileLogger.logWarning(this, "⏱️ [ForegroundService] Límite Android 14/15 alcanzado (fgsType=$fgsType). Relevo automático a AlarmClock Watchdog.")
+        SentinelAlarmReceiver.scheduleNextScan(this, 60)
+        stopSelf()
     }
 
     override fun onDestroy() {
@@ -486,7 +409,9 @@ class SentinelForegroundService : Service() {
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
-        FileLogger.logInfo(this, "🛑 [ForegroundService] Servicio nativo 24/7 detenido")
+        // Asegurar relevo inmediato del AlarmClock watchdog si el OS detuvo el servicio
+        SentinelAlarmReceiver.scheduleNextScan(this, 60)
+        FileLogger.logInfo(this, "🛑 [ForegroundService] Servicio nativo 24/7 detenido (Watchdog 60s armado)")
         super.onDestroy()
     }
 }

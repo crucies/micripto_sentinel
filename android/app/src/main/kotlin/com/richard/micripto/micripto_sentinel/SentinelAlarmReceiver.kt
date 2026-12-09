@@ -72,8 +72,8 @@ class SentinelAlarmReceiver : BroadcastReceiver() {
             summary: String,
             action: String,
             timestamp: String,
-            liquidCash: String = "$458.59 USDT",
-            appVersion: String = "V 0.2.20"
+            liquidCash: String = "$97.91 USDT",
+            appVersion: String = "V 0.2.21"
         ) {
             val settingsPrefs = context.getSharedPreferences("sentinel_settings", Context.MODE_PRIVATE)
             val soundMode = settingsPrefs.getString("sound_mode", "ALWAYS") ?: "ALWAYS"
@@ -181,7 +181,7 @@ class SentinelAlarmReceiver : BroadcastReceiver() {
             buyDate: String = "",
             sellDate: String = "",
             elapsedTime: String = "",
-            appVersion: String = "V 0.2.20",
+            appVersion: String = "V 0.2.21",
             totalCoins: String = ""
         ) {
             val settingsPrefs = context.getSharedPreferences("sentinel_settings", Context.MODE_PRIVATE)
@@ -332,118 +332,25 @@ class SentinelAlarmReceiver : BroadcastReceiver() {
 
         // 2. Manejar Escaneo Autónomo de Binance en Segundo Plano (Doze Mode)
         if (action == ACTION_SENTINEL_SCAN) {
+            // Re-programar SIEMPRE primero el próximo ciclo (60s) para que la cadena nunca se rompa
+            scheduleNextScan(context, 60)
+
             val pendingResult = goAsync()
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val scanWakeLock = pm?.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "micripto:background_scan_wakelock"
             )
-            scanWakeLock?.acquire(25000) // Mantener CPU activa durante HTTP/DNS
+            scanWakeLock?.acquire(15000) // Máximo 15s (seguro dentro del límite de BroadcastReceiver)
 
             Thread {
                 try {
-                    val prefs = context.getSharedPreferences("sentinel_orders_prefs", Context.MODE_PRIVATE)
-                    val ordersJson = prefs.getString("cached_orders_json", null)
-                    var alarmFiredInCycle = false
-
-                    if (!ordersJson.isNullOrEmpty()) {
-                        val jsonArray = JSONArray(ordersJson)
-                        var resp: String? = null
-
-                        // Retry de 2 intentos para despertar la interfaz de red si la radio móvil estaba dormida
-                        for (attempt in 1..2) {
-                            try {
-                                val url = URL("https://api.binance.com/api/v3/ticker/price")
-                                val conn = url.openConnection() as HttpURLConnection
-                                conn.connectTimeout = 7000
-                                conn.readTimeout = 7000
-                                conn.setRequestProperty("User-Agent", "Mozilla/5.0 MiCriptoSentinel/1.9")
-
-                                if (conn.responseCode == 200) {
-                                    resp = conn.inputStream.bufferedReader().readText()
-                                    break
-                                }
-                            } catch (e: Exception) {
-                                if (attempt == 1) {
-                                    Thread.sleep(1500)
-                                } else {
-                                    FileLogger.logWarning(context, "⚠️ Error en intento 2 de escaneo nativo Doze: ${e.message}")
-                                }
-                            }
-                        }
-
-                        if (resp != null) {
-                            val priceArray = JSONArray(resp)
-                            val priceMap = mutableMapOf<String, Double>()
-                            for (i in 0 until priceArray.length()) {
-                                val obj = priceArray.getJSONObject(i)
-                                priceMap[obj.getString("symbol")] = obj.getDouble("price")
-                            }
-
-                            for (i in 0 until jsonArray.length()) {
-                                val order = jsonArray.getJSONObject(i)
-                                val sym = order.getString("symbol")
-                                val target = order.getDouble("targetPrice")
-                                val side = order.optString("side", "SELL").uppercase(Locale.US)
-                                val isBuy = side.contains("BUY")
-                                val curPrice = priceMap[sym] ?: continue
-                                val triggeredKey = "triggered_" + order.optString("id", sym)
-                                val alreadyTriggered = prefs.getBoolean(triggeredKey, false)
-
-                                val isHit = if (isBuy) {
-                                    curPrice > 0.0 && curPrice <= target
-                                } else {
-                                    curPrice > 0.0 && curPrice >= target
-                                }
-
-                                // Si el precio está lejos del target y la orden sigue abierta, limpiar bandera para garantizar disparo
-                                if (!isHit && alreadyTriggered) {
-                                    val safeDistance = if (isBuy) curPrice > target * 1.015 else curPrice < target * 0.985
-                                    if (safeDistance) {
-                                        prefs.edit().putBoolean(triggeredKey, false).apply()
-                                    }
-                                }
-
-                                if (isHit && !alreadyTriggered) {
-                                    prefs.edit().putBoolean(triggeredKey, true).apply()
-                                    val dispSym = order.optString("displaySymbol", sym)
-                                    val tp1 = target * 1.030
-                                    val tp2 = target * 1.055
-                                    val sl = target * 0.972
-
-                                    FileLogger.logInfo(context, if (isBuy) "⚡ ¡COMPRA LIMIT EJECUTADA EN BINANCE! $dispSym tocó $$curPrice (Límite: $$target)" else "🎯 ¡TAKE PROFIT COBRADO EN BINANCE! $dispSym tocó $$curPrice (Meta: $$target)")
-
-                                    fireImmediateAlarm(
-                                        context = context,
-                                        symbol = dispSym,
-                                        eventType = if (isBuy) "BUY_FILLED" else "TP_HIT",
-                                        price = String.format(Locale.US, "$%.4f", curPrice),
-                                        amount = if (isBuy) String.format(Locale.US, "SUELO COMPRADO: $%.4f", target) else "${order.optDouble("amountCoins")} (${order.optDouble("expectedReturnUsdt")} USDT)",
-                                        targetPrice = String.format(Locale.US, "$%.4f", if (isBuy) tp1 else target),
-                                        projectedProfit = if (isBuy) String.format(Locale.US, "TP1: $%.4f | TP2: $%.4f", tp1, tp2) else "+$${order.optDouble("projectedProfitUsdt")} USDT",
-                                        totalProfit = "+$31.91 USDT",
-                                        liquidCash = "$78.45 USDT",
-                                        tp1Price = String.format(Locale.US, "$%.4f", tp1),
-                                        tp2Price = String.format(Locale.US, "$%.4f", tp2),
-                                        slPrice = String.format(Locale.US, "$%.4f", sl),
-                                        limitBuyPrice = String.format(Locale.US, "$%.4f", target),
-                                        buyPrice = String.format(Locale.US, "$%.4f", order.optDouble("entryPrice", target)),
-                                        buyDate = order.optString("datePlaced", ""),
-                                        totalCoins = String.format(Locale.US, "%.4f", order.optDouble("amountCoins", 100.0))
-                                    )
-                                    alarmFiredInCycle = true
-                                    break
-                                }
-                            }
-                        }
-                    }
-
-                    // 2B. Escaneo Smart Engine 2.2 (S+ >= 90%) cada 3 minutos (cada 3er ciclo de 60s) directo en Doze Mode
-                    val scanCounter = prefs.getInt("splus_scan_counter", 0) + 1
-                    prefs.edit().putInt("splus_scan_counter", scanCounter).apply()
-                    if (!alarmFiredInCycle && scanCounter % 3 == 0) {
-                        scanSmartEngineSPlus1H(context, prefs)
-                    }
+                    // Escaneo rápido de órdenes (< 2s) sin bloquear el BroadcastReceiver con 44 monedas
+                    OrderHitDetector.checkOrders(
+                        context = context,
+                        source = "Receiver",
+                        includeCandleCatchup = false
+                    )
                 } catch (e: Exception) {
                     FileLogger.logWarning(context, "⚠️ Error en escaneo nativo Doze: ${e.message}")
                 } finally {
@@ -451,7 +358,6 @@ class SentinelAlarmReceiver : BroadcastReceiver() {
                         if (scanWakeLock?.isHeld == true) scanWakeLock.release()
                     } catch (_: Exception) {}
                     pendingResult.finish()
-                    scheduleNextScan(context, 60)
                 }
             }.start()
             return
