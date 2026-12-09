@@ -1,16 +1,16 @@
 {
-  "updatedAt": "2026-11-22 18:45:00 BOT",
-  "liquidCashUsdt": 0.06,
-  "freeDeployableUsdt": 0.06,
+  "updatedAt": "2026-12-09 08:35:00 BOT",
+  "liquidCashUsdt": 97.91,
+  "freeDeployableUsdt": 97.91,
   "remoteAlert": {
-    "id": "kai-deployment-ondo-render-sui-20261122-1845",
+    "id": "kai-algo-tp1-filled-20261209-0835",
     "hasAlert": true,
-    "timestamp": "22/11/26 • 18:45 BOT",
-    "title": "DESPLIEGUE TACTICO COMPLETO: RENDER, ONDO Y SUI",
-    "hero": "EFECTIVO 100% ASIGNADO • 101 RENDER • 1,476 ONDO • 396 SUI",
-    "status": "PORTAFOLIO EN MAXIMA ACUMULACION • 16 TPs VIVOS",
-    "summary": "Richard, mate: Se ejecutaron las compras tacticas con los $105 USDT restantes. Superamos el hito de las 100 monedas en RENDER (101.15 RNDR), promediamos ONDO a la baja a $0.4320 (1,476.7 tokens) y SUI rompio hacia abajo su costo medio a $0.9970 (396.4 tokens). Efectivo libre remanente: $0.06 USDT. Las 16 ordenes de Take Profit esperan cobrar $1,482.22 USDT.",
-    "action": "Pulsa 'Sinc Nube' para actualizar la boveda a $0.06 USDT y verificar la calibracion.",
+    "timestamp": "09/12/26 • 08:35 BOT",
+    "title": "COBRO CONFIRMADO: ALGO TP1 EJECUTADO",
+    "hero": "840 ALGO VENDIDOS @ $0.1165 • BOVEDA $97.91 USDT",
+    "status": "LIQUIDEZ RECARGADA • 15 TPs ACTIVOS ($1,484.38 USDT)",
+    "summary": "Richard, mate: Orden ALGO TP1 (840 ALGO @ $0.1165) liquidada con exito aprovechando el rally post-cuantico del 6 Dic. Tu boveda Spot se recarga a $97.91 USDT libres justo antes de la decision FOMC de hoy. Quedan 15 ordenes Take Profit activas protegiendo $1,484.38 USDT.",
+    "action": "Pulsa 'Sinc Nube' para ver tu saldo actualizado a $97.91 USDT y las 15 ordenes vigentes.",
     "priority": "HIGH"
   },
   "orders": [
@@ -69,20 +69,6 @@
       "datePlaced": "2026-10-25 10:36:28 BOT",
       "status": "0% Filled (Esperando TP2)",
       "notes": "Limit Sell TP2 en Binance Spot @ $0.7360 (57.11 APT = $42.03 USDT)"
-    },
-    {
-      "id": "binance-algo-sell-tp1-01165",
-      "symbol": "ALGOUSDT",
-      "displaySymbol": "ALGO (TP1)",
-      "side": "Limit Sell",
-      "targetPrice": 0.1165,
-      "entryPrice": 0.1190,
-      "amountCoins": 840.0,
-      "expectedReturnUsdt": 97.8600,
-      "projectedProfitUsdt": -2.1000,
-      "datePlaced": "2026-10-22 09:08:55 BOT",
-      "status": "0% Filled (Esperando TP1)",
-      "notes": "Limit Sell en Binance Spot @ $0.1165 (840 ALGO = $97.86 USDT)"
     },
     {
       "id": "binance-xlm-sell-tp2-01840",
